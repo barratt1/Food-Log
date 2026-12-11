@@ -305,6 +305,7 @@
         <textarea id="typed" placeholder="e.g. chicken burrito bowl with rice and guac, and a Diet Coke"></textarea>
         <button class="primary" id="typedBtn">Look up nutrition</button>
       </div>
+      <button class="secondary" id="quickBpBtn" style="margin-top:12px">❤️ Log blood pressure or weight</button>
 
       <div class="status" id="status">
         <div class="spinner"></div>
@@ -596,6 +597,13 @@ async function analyze({ blob, ext, text }) {
   try {
     const data = await api('/api/analyze', { method: 'POST', body: fd });
     transcript = data.transcript || '';
+    if (data.vitals && data.vitals.length) {
+      // Heard a blood pressure / pulse / weight: open it on the Vitals tab to confirm.
+      showPage('vitals');
+      vTranscript = transcript;
+      openVReview(data.vitals);
+      return;
+    }
     if (!data.items.length) {
       showError($('error'), `I heard "${transcript}" but didn't catch any food. Try again?`);
       return;
@@ -889,6 +897,9 @@ async function vParse({ blob, ext }) {
 }
 
 function blankReading() { return { systolic: '', diastolic: '', pulse: '', weight_lb: '', notes: '' }; }
+$('quickBpBtn').addEventListener('click', () => {
+  showPage('vitals'); vTranscript = ''; openVReview([blankReading()]);
+});
 $('vTypeBtn').addEventListener('click', () => { vTranscript = ''; openVReview([blankReading()]); });
 
 function openVReview(readings) {

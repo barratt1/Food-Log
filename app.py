@@ -24,6 +24,7 @@ Run locally:
 """
 import datetime
 import json
+import re
 import os
 import tempfile
 import uuid
@@ -144,6 +145,11 @@ def ping():
     return jsonify({"ok": True, "name": g.user_name})
 
 
+_VITALS_HINT = re.compile(
+    r"\b(?:blood\s*pressure|bp|pressure|pulse|heart\s*rate|weigh(?:t|s|ed)?)\b"
+    r"|\b\d{2,3}\s*(?:/|over)\s*\d{2,3}\b", re.I)
+
+
 @app.route("/api/analyze", methods=["POST"])
 @require_passcode
 def analyze():
@@ -169,13 +175,20 @@ def analyze():
                 result = get_client().audio.transcriptions.create(
                     model=os.environ.get("TRANSCRIBE_MODEL", "whisper-1"),
                     file=f,
-                    prompt="A list of foods and drinks someone ate, with amounts.",
+                    prompt="A list of foods and drinks someone ate, with amounts. "
+                           "Or a blood pressure reading like 128 over 82, pulse 61.",
                 )
             text = (result.text or "").strip()
         finally:
             os.unlink(tmp_path)
         if not text:
             return error("I couldn't hear anything in that recording. Try again?")
+
+    # Said a blood pressure / pulse / weight on the food screen? Send it to Vitals.
+    if _VITALS_HINT.search(text):
+        readings = parse_vitals(text)
+        if readings:
+            return jsonify({"transcript": text, "items": [], "vitals": readings})
 
     completion = get_client().chat.completions.create(
         model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
