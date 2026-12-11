@@ -194,6 +194,7 @@
   .bar div { height: 100%; }
   .minor { display: flex; justify-content: space-around; margin-top: 12px; font-size: 13px; color: var(--muted); }
   .minor b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .minor.drinks { margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(127,127,127,.18); }
 
   .meal h3 {
     font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
@@ -318,6 +319,10 @@
         <span>Sugar <b id="tSug">0g</b></span>
         <span>Sodium <b id="tSod">0mg</b></span>
       </div>
+      <div class="minor drinks">
+        <span>💧 Water <b id="tWater">0 oz</b></span>
+        <span>☕ Caffeine <b id="tCaf">0mg</b></span>
+      </div>
     </div>
 
     <div class="status" id="dayStatus"><div class="spinner"></div><div>Loading…</div></div>
@@ -353,7 +358,7 @@
 <script>
 // ===================== helpers =====================
 const $ = id => document.getElementById(id);
-const NUTRIENTS = ['calories','protein_g','carbs_g','fat_g','fiber_g','sugar_g','sodium_mg'];
+const NUTRIENTS = ['calories','protein_g','carbs_g','fat_g','fiber_g','sugar_g','sodium_mg','caffeine_mg','water_oz'];
 const MEALS = ['Breakfast','Lunch','Dinner','Snack'];
 
 // The phone's LOCAL date — never the server's — so late-evening entries stay on the right day.
@@ -534,11 +539,13 @@ function renderReview() {
         ${numField(i,'carbs_g','Carbs')}
         ${numField(i,'fat_g','Fat')}
       </div>
-      <details class="more"><summary>Fiber, sugar, sodium</summary>
+      <details class="more" ${Number(it.caffeine_mg) || Number(it.water_oz) ? 'open' : ''}><summary>Fiber, sugar, sodium, caffeine, water</summary>
         <div class="grid">
           ${numField(i,'fiber_g','Fiber g')}
           ${numField(i,'sugar_g','Sugar g')}
           ${numField(i,'sodium_mg','Sodium mg')}
+          ${numField(i,'caffeine_mg','Caffeine mg')}
+          ${numField(i,'water_oz','Water oz')}
         </div>
       </details>
     </div>`).join('');
@@ -567,7 +574,7 @@ $('items').addEventListener('click', e => {
 });
 $('addItemBtn').addEventListener('click', () => {
   const meal = reviewItems[0]?.meal || 'Snack';
-  reviewItems.push({ food: '', portion: '', meal, calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 });
+  reviewItems.push({ food: '', portion: '', meal, calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, caffeine_mg: 0, water_oz: 0 });
   renderReview();
   const inputs = document.querySelectorAll('#items input.food');
   inputs[inputs.length - 1].focus();
@@ -610,7 +617,9 @@ async function refreshTodayPill() {
   try {
     const d = await api('/api/day?date=' + isoDate());
     $('todayPill').innerHTML = d.items.length
-      ? `So far today: <b>${fmt(d.totals.calories)} cal</b> · ${fmt(d.totals.protein_g)}g protein`
+      ? `So far today: <b>${fmt(d.totals.calories)} cal</b> · ${fmt(d.totals.protein_g)}g protein` +
+        (d.totals.water_oz ? ` · ${fmt(d.totals.water_oz)} oz water` : '') +
+        (d.totals.caffeine_mg ? ` · ${fmt(d.totals.caffeine_mg)}mg caffeine` : '')
       : '';
   } catch { /* quiet: the main flow shows errors */ }
 }
@@ -653,6 +662,8 @@ function renderDay(d) {
   $('tFib').textContent = fmt(t.fiber_g) + 'g';
   $('tSug').textContent = fmt(t.sugar_g) + 'g';
   $('tSod').textContent = fmt(t.sodium_mg) + 'mg';
+  $('tWater').textContent = fmt(t.water_oz) + ' oz';
+  $('tCaf').textContent = fmt(t.caffeine_mg) + 'mg';
 
   // calories from each macro, as a share of the bar
   const pc = t.protein_g * 4, cc = t.carbs_g * 4, fc = t.fat_g * 9, sum = pc + cc + fc;
@@ -676,7 +687,7 @@ function renderDay(d) {
         <div class="entry">
           <div class="main">
             <div class="name">${esc(it.food)}</div>
-            <div class="sub">${esc(it.portion)}${it.portion ? ' · ' : ''}P ${fmt(it.protein_g)} · C ${fmt(it.carbs_g)} · F ${fmt(it.fat_g)}${it.time ? ' · ' + esc(prettyTime(it.time)) : ''}</div>
+            <div class="sub">${esc(it.portion)}${it.portion ? ' · ' : ''}P ${fmt(it.protein_g)} · C ${fmt(it.carbs_g)} · F ${fmt(it.fat_g)}${it.caffeine_mg ? ' · ☕ ' + fmt(it.caffeine_mg) + 'mg' : ''}${it.water_oz ? ' · 💧 ' + fmt(it.water_oz) + ' oz' : ''}${it.time ? ' · ' + esc(prettyTime(it.time)) : ''}</div>
           </div>
           <div class="cal">${fmt(it.calories)}<small>cal</small></div>
           <button class="del" data-del="${esc(it.id)}" aria-label="Delete">×</button>

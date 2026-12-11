@@ -1,7 +1,8 @@
 # Food Log: Voice Food Tracker
 
 Tap a button, say what you ate, and the app lists each food with its
-calories, protein, carbs, fat, fiber, sugar and sodium. You check the list,
+calories, protein, carbs, fat, fiber, sugar, sodium and caffeine, plus
+ounces of water when you drink plain water. You check the list,
 tap **Save**, and each food becomes a row in your Google Sheet, stamped with
 the date on your phone. The **Daily** tab shows everything you've logged for a
 day, with totals, and lets you go back to earlier days.
@@ -31,13 +32,20 @@ The app creates two tabs the first time it runs:
 
 | Tab | What's in it |
 |---|---|
-| **Log** | One row per food: Entry ID, Date, Time, Meal, Food, Portion, Calories, Protein, Carbs, Fat, Fiber, Sugar, Sodium, Spoken Text, Logged At |
+| **Log** | One row per food: Entry ID, Date, Time, Meal, Food, Portion, Calories, Protein, Carbs, Fat, Fiber, Sugar, Sodium, Spoken Text, Logged At, Caffeine (mg), Water (oz) |
 | **Daily Totals** | A formula that rolls the Log up into one row per day, updating automatically |
 
 Everything lives in one Log tab instead of a tab per day. That keeps the sheet
 well under Google's 10-million-cell limit and makes weekly and monthly
 reports easy: add a pivot table on the Log tab, or connect the sheet to
 Looker Studio (free) for charts.
+
+**Caffeine and water** were added after the first version, so they sit at
+the end of the Log (columns P and Q). Sheets made before then get the two
+headers added and the Daily Totals formula upgraded automatically the next
+time the app starts and uses them. Water counts plain water only (tap,
+bottled, sparkling, unsweetened flavored), so say it like *"a 24 oz bottle
+of water"*. Coffee, tea, soda and so on log caffeine but 0 water.
 
 Don't rename the tabs or reorder the Log columns. You can add your own tabs
 (e.g. a Weekly summary) freely.

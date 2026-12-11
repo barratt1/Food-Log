@@ -62,7 +62,19 @@ use that product's published nutrition if you know it.
 - meal: Breakfast, Lunch, Dinner, or Snack. Use what they said; otherwise \
 infer from the local time given.
 - Numbers only (no units). calories, protein_g, carbs_g, fat_g, fiber_g, \
-sugar_g as whole numbers or one decimal; sodium_mg as a whole number.
+sugar_g as whole numbers or one decimal; sodium_mg and caffeine_mg as whole \
+numbers.
+- caffeine_mg: the caffeine in that portion. Use the brand's published amount \
+when known (e.g. Red Bull 8.4 oz = 80, Celsius 12 oz = 200, Diet Coke 12 oz = \
+46). Typical values otherwise: brewed coffee about 95 per 8 oz, espresso \
+about 64 per shot, black tea about 47 per 8 oz, green tea about 28 per 8 oz, \
+dark chocolate about 23 per oz. Decaf is about 2 per 8 oz. 0 for anything \
+without caffeine.
+- water_oz: fluid ounces of plain water only (tap, bottled, sparkling, or \
+unsweetened flavored water). 0 for every other food and drink, including \
+coffee, tea, milk, juice, soda and protein shakes. Convert the amount they \
+said: 1 cup = 8 oz, 1 standard bottle = 16.9 oz, 1 liter = 33.8 oz, 1 glass \
+= 8 oz if they don't say. Round to one decimal.
 - Ignore filler words and anything that isn't food or drink. Water and black \
 coffee are fine to include with 0 calories.
 - If nothing they said is food, return an empty list.
@@ -70,7 +82,7 @@ coffee are fine to include with 0 calories.
 Respond with ONLY a JSON object:
 {"items": [{"food": "", "portion": "", "meal": "", "calories": 0, \
 "protein_g": 0, "carbs_g": 0, "fat_g": 0, "fiber_g": 0, "sugar_g": 0, \
-"sodium_mg": 0}]}"""
+"sodium_mg": 0, "caffeine_mg": 0, "water_oz": 0}]}"""
 
 
 def load_users():

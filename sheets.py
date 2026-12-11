@@ -40,20 +40,31 @@ COLUMNS = [
     "Sodium (mg)",   # M
     "Spoken Text",   # N
     "Logged At (UTC)",  # O
+    "Caffeine (mg)",    # P  added after the first version, so it sits at the end
+    "Water (oz)",       # Q  fluid ounces of plain water
 ]
 
-# Item keys (from the API / AI) that map onto the numeric columns above.
-NUTRIENT_KEYS = ["calories", "protein_g", "carbs_g", "fat_g",
-                 "fiber_g", "sugar_g", "sodium_mg"]
+# Item keys (from the API / AI) for the numeric columns, and the 0-based
+# column each one lives in.
+NUTRIENT_COLS = {
+    "calories": 6, "protein_g": 7, "carbs_g": 8, "fat_g": 9,
+    "fiber_g": 10, "sugar_g": 11, "sodium_mg": 12,
+    "caffeine_mg": 15, "water_oz": 16,
+}
+NUTRIENT_KEYS = list(NUTRIENT_COLS)
 
 TOTALS_FORMULA = (
-    "=QUERY(Log!B:M,"
-    "\"select B, count(E), sum(G), sum(H), sum(I), sum(J), sum(K), sum(L), sum(M) "
+    "=QUERY(Log!B:Q,"
+    "\"select B, count(E), sum(G), sum(H), sum(I), sum(J), sum(K), sum(L), sum(M), "
+    "sum(P), sum(Q) "
     "where B is not null group by B order by B desc "
     "label count(E) 'Items', sum(G) 'Calories', sum(H) 'Protein (g)', "
     "sum(I) 'Carbs (g)', sum(J) 'Fat (g)', sum(K) 'Fiber (g)', "
-    "sum(L) 'Sugar (g)', sum(M) 'Sodium (mg)'\",1)"
+    "sum(L) 'Sugar (g)', sum(M) 'Sodium (mg)', sum(P) 'Caffeine (mg)', "
+    "sum(Q) 'Water (oz)'\",1)"
 )
+# The first version of the formula; sheets that still have it get upgraded.
+OLD_TOTALS_PREFIX = "=QUERY(Log!B:M,"
 
 
 def _text(v):
@@ -64,15 +75,18 @@ def _text(v):
 
 
 def item_to_row(entry_id, date, time, item, transcript, logged_at):
-    return [
+    row = [""] * len(COLUMNS)
+    row[0:6] = [
         entry_id, date, time,
         _text(item.get("meal", "")),
         _text(item.get("food", "")),
         _text(item.get("portion", "")),
-        *[_num(item.get(k)) for k in NUTRIENT_KEYS],
-        _text(transcript),
-        logged_at,
     ]
+    for k, col in NUTRIENT_COLS.items():
+        row[col] = _num(item.get(k))
+    row[13] = _text(transcript)
+    row[14] = logged_at
+    return row
 
 
 def row_to_item(row):
@@ -85,8 +99,8 @@ def row_to_item(row):
         "food": str(row[4]),
         "portion": str(row[5]),
     }
-    for i, k in enumerate(NUTRIENT_KEYS):
-        item[k] = _num(row[6 + i])
+    for k, col in NUTRIENT_COLS.items():
+        item[k] = _num(row[col])
     return item
 
 
@@ -151,16 +165,19 @@ class SheetStore:
                 ws = sh.add_worksheet(LOG_TAB, rows=1000, cols=len(COLUMNS))
                 ws.update([COLUMNS], "A1")
                 ws.freeze(rows=1)
-                ws.format("A1:O1", {"textFormat": {"bold": True}})
+                ws.format("A1:Q1", {"textFormat": {"bold": True}})
                 ws.format("B:B", {"numberFormat": {"type": "DATE", "pattern": "yyyy-mm-dd"}})
                 ws.format("C:C", {"numberFormat": {"type": "TIME", "pattern": "h:mm am/pm"}})
+            else:
+                self._add_missing_headers(ws)
             try:
-                sh.worksheet(TOTALS_TAB)
+                t = sh.worksheet(TOTALS_TAB)
+                self._upgrade_totals(t)
             except gspread.WorksheetNotFound:
-                t = sh.add_worksheet(TOTALS_TAB, rows=1000, cols=9)
+                t = sh.add_worksheet(TOTALS_TAB, rows=1000, cols=11)
                 t.update([[TOTALS_FORMULA]], "A1", value_input_option="USER_ENTERED")
                 t.freeze(rows=1)
-                t.format("A1:I1", {"textFormat": {"bold": True}})
+                t.format("A1:K1", {"textFormat": {"bold": True}})
                 t.format("A:A", {"numberFormat": {"type": "DATE", "pattern": "yyyy-mm-dd"}})
             # Drop the default empty "Sheet1" if it's still there.
             try:
@@ -172,6 +189,34 @@ class SheetStore:
             self._log = ws
             return ws
 
+    @staticmethod
+    def _add_missing_headers(ws):
+        """Sheets made before Caffeine/Water existed: add any missing header
+        cells at the end of row 1 (never moves or renames existing ones)."""
+        header = ws.row_values(1)
+        if len(header) >= len(COLUMNS):
+            return
+        if ws.col_count < len(COLUMNS):
+            ws.add_cols(len(COLUMNS) - ws.col_count)
+        from gspread.utils import rowcol_to_a1
+        start = rowcol_to_a1(1, len(header) + 1)
+        ws.update([COLUMNS[len(header):]], start)
+        ws.format(f"{start}:{rowcol_to_a1(1, len(COLUMNS))}",
+                  {"textFormat": {"bold": True}})
+
+    @staticmethod
+    def _upgrade_totals(t):
+        """Swap the original Daily Totals formula for the one with Caffeine and
+        Water. A formula you've written yourself is left alone."""
+        from gspread.utils import ValueRenderOption
+        current = t.acell("A1", value_render_option=ValueRenderOption.formula).value or ""
+        if not current.replace(" ", "").startswith(OLD_TOTALS_PREFIX):
+            return
+        if t.col_count < 11:
+            t.add_cols(11 - t.col_count)
+        t.update([[TOTALS_FORMULA]], "A1", value_input_option="USER_ENTERED")
+        t.format("A1:K1", {"textFormat": {"bold": True}})
+
     def append(self, rows):
         # USER_ENTERED so Sheets stores real dates/times/numbers (good for reports).
         self._log_ws().append_rows(rows, value_input_option="USER_ENTERED",
@@ -180,7 +225,7 @@ class SheetStore:
     def _all_rows(self):
         from gspread.utils import DateTimeOption, ValueRenderOption
         return self._log_ws().get(
-            "A2:O",
+            "A2:Q",
             value_render_option=ValueRenderOption.unformatted,
             date_time_render_option=DateTimeOption.formatted_string,
         )
