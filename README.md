@@ -47,7 +47,15 @@ time the app starts and uses them. Water counts plain water only (tap,
 bottled, sparkling, unsweetened flavored), so say it like *"a 24 oz bottle
 of water"*. Coffee, tea, soda and so on log caffeine but 0 water.
 
-Don't rename the tabs or reorder the Log columns. You can add your own tabs
+**Vitals** (blood pressure, pulse, weight) get two more tabs, created the
+first time you open the **Vitals** page:
+
+| Tab | What's in it |
+|---|---|
+| **Vitals** | One row per reading: Entry ID, Date, Time, Systolic, Diastolic, Pulse, Weight (lb), Notes, Spoken Text, Logged At |
+| **Vitals Averages** | Formulas for 7-day, 7-day mornings/evenings, 30-day and all-time blood pressure averages with the American Heart Association category, plus latest and 7-day weight |
+
+Don't rename the tabs or reorder the Log or Vitals columns. You can add your own tabs
 (e.g. a Weekly summary) freely.
 
 ---
@@ -161,6 +169,20 @@ menu ⋮ → **Add to Home screen**.) Enter your passcode once.
   before saving.
 - Delete a mistake on the **Daily** tab: tap **×**, then **Delete**.
 
+## Blood pressure and weight
+Open the **Vitals** tab and say the reading the way the cuff shows it:
+*"128 over 82, pulse 61"*, or *"128 82 61"*. Add *"weight 176.4"* if you
+weighed in. Two readings in one go (*"128 over 82 pulse 61, then 124 over 79
+pulse 59"*) save as two rows. The numbers are read straight from what you
+said. No AI estimates them, and the review screen lets you fix any number
+before saving. **or type it instead** opens a blank form.
+
+For averages your doctor can use: sit quietly for 5 minutes, take two
+readings a minute apart, in the morning before caffeine and again in the
+evening. Mornings are readings before noon.
+
+A reading above 180/120 shows a warning to re-measure and when to get help.
+
 ## Adjusting the nutrition step
 The instructions the AI follows are plain English in `app.py` under
 `NUTRITION_PROMPT`. Edit them to change behavior, e.g. "always assume
@@ -198,8 +220,9 @@ All OpenAI usage is billed to your key. Each entry costs a fraction of a
 cent, so a few people add very little.
 
 ## Files
-- `app.py`: Flask server (transcribe, nutrition lookup, save, daily view, delete)
+- `app.py`: Flask server (transcribe, nutrition lookup, save, daily view, delete, vitals)
+- `vitals.py`: reads blood pressure, pulse and weight out of what was said, and works out averages
 - `sheets.py`: Google Sheets storage and the auto-created tabs
-- `static/index.html`: the phone app (Log food + Daily tabs)
+- `static/index.html`: the phone app (Log food, Daily and Vitals tabs)
 - `static/manifest.json`, `static/icon-*.png`: home-screen icon
 - `requirements.txt`: Python dependencies

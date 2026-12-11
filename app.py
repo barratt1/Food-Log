@@ -32,7 +32,8 @@ from functools import wraps
 from flask import Flask, g, jsonify, request, send_from_directory
 from openai import OpenAI
 
-from sheets import NUTRIENT_KEYS, get_store, item_to_row
+from sheets import NUTRIENT_KEYS, get_store, item_to_row, vitals_to_row
+from vitals import averages, category, clean_reading, parse_vitals, validate
 
 app = Flask(__name__, static_folder="static")
 _client = None
@@ -254,6 +255,96 @@ def day():
             totals[k] += it[k]
     totals = {k: round(v, 1) for k, v in totals.items()}
     return jsonify({"date": date, "items": items, "totals": totals})
+
+
+# ---------------- Vitals: blood pressure, pulse, weight ----------------
+
+def _transcribe(prompt):
+    audio = request.files["audio"]
+    ext = os.path.splitext(audio.filename or "")[1] or ".webm"
+    with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+        audio.save(tmp.name)
+        tmp_path = tmp.name
+    try:
+        with open(tmp_path, "rb") as f:
+            result = get_client().audio.transcriptions.create(
+                model=os.environ.get("TRANSCRIBE_MODEL", "whisper-1"),
+                file=f, prompt=prompt, language="en",
+            )
+        return (result.text or "").strip()
+    finally:
+        os.unlink(tmp_path)
+
+
+@app.route("/api/vitals/parse", methods=["POST"])
+@require_passcode
+def vitals_parse():
+    """Audio or text -> readings. The numbers come straight from what was said."""
+    text = (request.values.get("text") or "").strip()
+    if not text:
+        if "audio" not in request.files:
+            return error("Send a recording or some text.")
+        text = _transcribe("Blood pressure 128/82, pulse 61. Weight 176.4 pounds.")
+        if not text:
+            return error("I couldn't hear anything in that recording. Try again?")
+    return jsonify({"transcript": text, "readings": parse_vitals(text)})
+
+
+@app.route("/api/vitals", methods=["POST"])
+@require_passcode
+def vitals_save():
+    body = request.get_json(silent=True) or {}
+    date, time = body.get("date", ""), str(body.get("time", ""))[:8]
+    if not _valid_date(date):
+        return error("Missing or invalid date (expected yyyy-mm-dd).")
+    readings = [clean_reading(r) for r in body.get("readings", [])]
+    readings = [r for r in readings if any(r[k] is not None for k in
+                                           ("systolic", "diastolic", "pulse", "weight_lb"))]
+    if not readings:
+        return error("Nothing to save. Check the numbers are filled in.")
+    for r in readings:
+        msg = validate(r)
+        if msg:
+            return error(msg)
+    logged_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    transcript = str(body.get("transcript", ""))[:1000]
+    rows = []
+    for r in readings:
+        r["id"] = "v" + uuid.uuid4().hex[:10]
+        rows.append(vitals_to_row(r["id"], date, time, r, transcript, logged_at))
+    get_store(g.sheet_id).append_vitals(rows)
+    for r in readings:
+        r["category"] = category(r["systolic"], r["diastolic"])
+    return jsonify({"saved": len(rows), "readings": readings})
+
+
+@app.route("/api/vitals")
+@require_passcode
+def vitals_list():
+    """Recent readings (newest first) and averages. `today` is the phone's date."""
+    today = request.args.get("today", "")
+    if not _valid_date(today):
+        today = datetime.date.today().isoformat()
+    try:
+        days = max(1, min(int(request.args.get("days", 30)), 3650))
+    except ValueError:
+        days = 30
+    rows = get_store(g.sheet_id).all_vitals()
+    start = (datetime.date.fromisoformat(today) - datetime.timedelta(days=days - 1)).isoformat()
+    recent = [r for r in rows if start <= r["date"] <= today]
+    from vitals import parse_time
+    recent.sort(key=lambda r: (r["date"], parse_time(r["time"]) or 0), reverse=True)
+    for r in recent:
+        r["category"] = category(r["systolic"], r["diastolic"])
+    return jsonify({"readings": recent, "averages": averages(rows, today)})
+
+
+@app.route("/api/vitals/<entry_id>", methods=["DELETE"])
+@require_passcode
+def vitals_delete(entry_id):
+    if not get_store(g.sheet_id).delete_vitals(entry_id):
+        return error("That reading wasn't found.", 404)
+    return jsonify({"deleted": entry_id})
 
 
 @app.route("/api/entry/<entry_id>", methods=["DELETE"])

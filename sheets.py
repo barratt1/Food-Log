@@ -66,6 +66,102 @@ TOTALS_FORMULA = (
 # The first version of the formula; sheets that still have it get upgraded.
 OLD_TOTALS_PREFIX = "=QUERY(Log!B:M,"
 
+# ---------- Vitals (blood pressure, pulse, weight) ----------
+VITALS_TAB = "Vitals"
+VITALS_SUMMARY_TAB = "Vitals Averages"
+VITALS_COLUMNS = [
+    "Entry ID",         # A
+    "Date",             # B  yyyy-mm-dd, the phone's local date
+    "Time",             # C  the phone's local time
+    "Systolic",         # D  top number
+    "Diastolic",        # E  bottom number
+    "Pulse",            # F
+    "Weight (lb)",      # G
+    "Notes",            # H
+    "Spoken Text",      # I
+    "Logged At (UTC)",  # J
+]
+VITALS_NUM_COLS = {"systolic": 3, "diastolic": 4, "pulse": 5, "weight_lb": 6}
+
+
+def _bp_row(label, days, part=None):
+    """One row of the averages tab, as Sheets formulas."""
+    crit = []
+    if days:
+        crit.append(f'Vitals!B:B,">="&(TODAY()-{days - 1})')
+    if part == "am":
+        crit.append('Vitals!C:C,"<"&TIME(12,0,0)')
+    elif part == "pm":
+        crit.append('Vitals!C:C,">="&TIME(12,0,0)')
+    extra = ("," + ",".join(crit)) if crit else ""
+    def avg(col):
+        return f'=IFERROR(ROUND(AVERAGEIFS(Vitals!{col}:{col},Vitals!D:D,"<>"{extra}),0),"")'
+    count = f'=COUNTIFS(Vitals!D:D,">0"{extra})'
+    return [label, avg("D"), avg("E"), avg("F"), count, None]  # category filled below
+
+
+def vitals_summary_rows():
+    rows = [
+        ["Blood pressure averages", "", "", "", "", ""],
+        ["Period", "Systolic", "Diastolic", "Pulse", "Readings", "Category (AHA)"],
+        _bp_row("Last 7 days", 7),
+        _bp_row("Last 7 days, mornings", 7, "am"),
+        _bp_row("Last 7 days, evenings", 7, "pm"),
+        _bp_row("Last 30 days", 30),
+        _bp_row("All time", None),
+    ]
+    for i in range(2, len(rows)):
+        r = i + 1  # sheet row number
+        rows[i][5] = (
+            f'=IF(B{r}="","",IF(OR(B{r}>180,C{r}>120),"Severely high",'
+            f'IF(OR(B{r}>=140,C{r}>=90),"High (stage 2)",'
+            f'IF(OR(B{r}>=130,C{r}>=80),"High (stage 1)",'
+            f'IF(B{r}>=120,"Elevated","Normal")))))'
+        )
+    rows += [
+        ["", "", "", "", "", ""],
+        ["Weight", "lb", "", "", "", ""],
+        ["Latest", '=IFERROR(INDEX(FILTER(Vitals!G2:G,Vitals!G2:G<>""),COUNT(Vitals!G2:G)),"")',
+         "", "", "", ""],
+        ["Last 7 days average",
+         '=IFERROR(ROUND(AVERAGEIFS(Vitals!G:G,Vitals!G:G,"<>",Vitals!B:B,">="&(TODAY()-6)),1),"")',
+         "", "", "", ""],
+        ["", "", "", "", "", ""],
+        ["Mornings are readings before noon. Categories follow the American Heart "
+         "Association: Normal under 120/80, Elevated 120-129 and under 80, Stage 1 "
+         "130-139 or 80-89, Stage 2 140+/90+.", "", "", "", "", ""],
+    ]
+    return rows
+
+
+def vitals_to_row(entry_id, date, time, r, transcript, logged_at):
+    row = [""] * len(VITALS_COLUMNS)
+    row[0:3] = [entry_id, date, time]
+    for k, col in VITALS_NUM_COLS.items():
+        row[col] = "" if r.get(k) is None else r[k]
+    row[7] = _text(r.get("notes", ""))
+    row[8] = _text(transcript)
+    row[9] = logged_at
+    return row
+
+
+def row_to_vitals(row):
+    row = list(row) + [""] * (len(VITALS_COLUMNS) - len(row))
+    out = {"id": str(row[0]), "date": _date_str(row[1]), "time": _time_str(row[2]),
+           "notes": str(row[7])}
+    for k, col in VITALS_NUM_COLS.items():
+        v = row[col]
+        out[k] = None if v in ("", None) else _num(v)
+    return out
+
+
+def _time_str(v):
+    """Sheets may hand a time back as a day fraction; turn it into HH:MM."""
+    if isinstance(v, (int, float)):
+        mins = int(round((float(v) % 1) * 1440)) % 1440
+        return f"{mins // 60:02d}:{mins % 60:02d}"
+    return str(v or "")
+
 
 def _text(v):
     """Rows are written USER_ENTERED, so stop text that starts with = + - @
@@ -141,7 +237,63 @@ class SheetStore:
         print(f"[food-log] Google Sheet {self._sheet_id[:6]}...{self._sheet_id[-4:]} "
               f"({len(self._sheet_id)} chars), service account {self._email}", flush=True)
         self._log = None
+        self._vitals = None
         self._lock = threading.Lock()
+
+    def _vitals_ws(self):
+        """Open the Vitals tab, creating it and the Vitals Averages tab the first time."""
+        if self._vitals is not None:
+            return self._vitals
+        import gspread
+        self._log_ws()  # opens the spreadsheet and checks access
+        with self._lock:
+            if self._vitals is not None:
+                return self._vitals
+            sh = self._gc.open_by_key(self._sheet_id)
+            try:
+                ws = sh.worksheet(VITALS_TAB)
+            except gspread.WorksheetNotFound:
+                ws = sh.add_worksheet(VITALS_TAB, rows=1000, cols=len(VITALS_COLUMNS))
+                ws.update([VITALS_COLUMNS], "A1")
+                ws.freeze(rows=1)
+                ws.format("A1:J1", {"textFormat": {"bold": True}})
+                ws.format("B:B", {"numberFormat": {"type": "DATE", "pattern": "yyyy-mm-dd"}})
+                ws.format("C:C", {"numberFormat": {"type": "TIME", "pattern": "h:mm am/pm"}})
+            try:
+                sh.worksheet(VITALS_SUMMARY_TAB)
+            except gspread.WorksheetNotFound:
+                rows = vitals_summary_rows()
+                s = sh.add_worksheet(VITALS_SUMMARY_TAB, rows=40, cols=6)
+                s.update(rows, "A1", value_input_option="USER_ENTERED")
+                s.format("A1", {"textFormat": {"bold": True, "fontSize": 12}})
+                s.format("A2:F2", {"textFormat": {"bold": True}})
+                s.format("A9", {"textFormat": {"bold": True}})
+                s.format("A13", {"textFormat": {"italic": True, "fontSize": 9},
+                                 "wrapStrategy": "WRAP"})
+                s.merge_cells("A13:F13")
+            self._vitals = ws
+            return ws
+
+    def append_vitals(self, rows):
+        self._vitals_ws().append_rows(rows, value_input_option="USER_ENTERED",
+                                      table_range="A1")
+
+    def all_vitals(self):
+        from gspread.utils import DateTimeOption, ValueRenderOption
+        rows = self._vitals_ws().get(
+            "A2:J",
+            value_render_option=ValueRenderOption.unformatted,
+            date_time_render_option=DateTimeOption.formatted_string,
+        )
+        return [row_to_vitals(r) for r in rows if r and r[0]]
+
+    def delete_vitals(self, entry_id):
+        ws = self._vitals_ws()
+        for idx, v in enumerate(ws.col_values(1), start=1):
+            if idx > 1 and v == entry_id:
+                ws.delete_rows(idx)
+                return True
+        return False
 
     def _log_ws(self):
         """Open the Log tab, creating both tabs the first time."""
@@ -248,9 +400,21 @@ class MemoryStore:
     """Stand-in for local testing without Google credentials."""
     def __init__(self):
         self.rows = []
+        self.vitals = []
 
     def append(self, rows):
         self.rows.extend(rows)
+
+    def append_vitals(self, rows):
+        self.vitals.extend(rows)
+
+    def all_vitals(self):
+        return [row_to_vitals(r) for r in self.vitals]
+
+    def delete_vitals(self, entry_id):
+        before = len(self.vitals)
+        self.vitals = [r for r in self.vitals if r[0] != entry_id]
+        return len(self.vitals) < before
 
     def items_for_date(self, date):
         return [it for it in map(row_to_item, self.rows) if it["date"] == date]

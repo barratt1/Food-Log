@@ -242,6 +242,43 @@
   #lock .card { width: 100%; max-width: 340px; text-align: center; }
   #lock h2 { margin: 0 0 6px; font-size: 20px; }
   #lock p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  /* ---------- Vitals ---------- */
+  #vRecordBtn {
+    width: 120px; height: 120px; border-radius: 50%; border: none;
+    background: var(--brand); color: #fff; font-size: 15px; font-weight: 600;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    margin: 4px auto 0; cursor: pointer;
+  }
+  #vRecordBtn svg { width: 30px; height: 30px; }
+  #vRecordBtn.recording { background: var(--red); animation: pulse 1.4s infinite; }
+  #vTimer { text-align: center; margin-top: 12px; font-variant-numeric: tabular-nums; color: #555; }
+  #vReview { display: none; }
+  #vReview.show { display: block; }
+  .vgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .vgrid .f input { text-align: center; }
+  .vitem { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .vitem-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .vitem .notes { margin-top: 8px; }
+  .when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 4px; }
+  .warn {
+    background: var(--red-soft); color: #8a1c15; border-radius: 12px; padding: 12px 14px;
+    font-size: 14px; line-height: 1.45; margin: 10px 0; display: none;
+  }
+  .warn.show { display: block; }
+  .bp-big { text-align: center; }
+  .bp-big .n { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .bp-big .u { font-size: 14px; color: var(--muted); }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-top: 6px; }
+  .c-normal { background: #e3f1e6; color: #1f6b35; }
+  .c-elevated { background: #fbf1d9; color: #8a5a00; }
+  .c-stage1 { background: #fde6d4; color: #9a4410; }
+  .c-stage2 { background: #fbdcd9; color: #a11d14; }
+  .c-severe { background: #a11d14; color: #fff; }
+  .avg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  .avg { background: var(--bg); border-radius: 12px; padding: 10px; text-align: center; }
+  .avg .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .avg .k { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .section-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 18px 4px 8px; }
   #who button { background: none; border: none; color: var(--brand); font-size: 14px; padding: 0 0 0 4px; cursor: pointer; text-decoration: underline; }
 </style>
 </head>
@@ -330,6 +367,62 @@
     <div id="dayList"></div>
   </section>
 
+  <!-- ================= VITALS PAGE ================= -->
+  <section class="page" id="page-vitals">
+    <header>
+      <h1>Blood pressure</h1>
+      <p>Log a reading, plus pulse and weight if you have them.</p>
+    </header>
+
+    <div class="card" id="vRecordCard">
+      <button id="vRecordBtn" aria-label="Tap to talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>
+        <span id="vRecordLabel">Tap to talk</span>
+      </button>
+      <div id="vTimer">0:00</div>
+      <div id="vHint" style="text-align:center;font-size:14px;color:var(--muted);margin:6px auto 0;max-width:300px;line-height:1.4">Say it like "128 over 82, pulse 61." Add "weight 176" if you weighed in.</div>
+      <button class="linkbtn" id="vTypeBtn">or type it instead</button>
+      <div class="status" id="vStatus"><div class="spinner"></div><div>Reading the numbers…</div></div>
+      <div class="error" id="vError"></div>
+    </div>
+
+    <div id="vReview">
+      <div class="review-head"><h2>Check before saving</h2></div>
+      <p class="heard" id="vHeard"></p>
+      <div id="vItems"></div>
+      <button class="secondary" id="vAddBtn">+ Add another reading</button>
+      <div class="when">
+        <div class="f"><label>Date</label><input type="date" id="vDate"></div>
+        <div class="f"><label>Time</label><input type="time" id="vTime"></div>
+      </div>
+      <div class="warn" id="vWarnReview"></div>
+      <button class="primary" id="vSaveBtn">Save</button>
+      <button class="secondary" id="vStartOver">Start over</button>
+    </div>
+
+    <div class="warn" id="vWarnSaved"></div>
+
+    <div class="card" id="vAvgCard">
+      <div class="bp-big">
+        <div class="u">7-day average</div>
+        <div class="n" id="a7">–</div>
+        <div class="u" id="a7sub">No readings yet</div>
+        <div id="a7chip"></div>
+      </div>
+      <div class="avg-grid">
+        <div class="avg"><div class="v" id="aAm">–</div><div class="k">Mornings (7 days)</div></div>
+        <div class="avg"><div class="v" id="aPm">–</div><div class="k">Evenings (7 days)</div></div>
+        <div class="avg"><div class="v" id="a30">–</div><div class="k">30-day average</div></div>
+        <div class="avg"><div class="v" id="aW">–</div><div class="k" id="aWk">Weight</div></div>
+      </div>
+    </div>
+
+    <div class="status" id="vListStatus"><div class="spinner"></div><div>Loading…</div></div>
+    <div class="error" id="vListError"></div>
+    <div class="section-h">Last 30 days</div>
+    <div id="vList"></div>
+  </section>
+
 </main>
 
 <nav class="tabs">
@@ -340,6 +433,10 @@
   <button data-page="today">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
     Daily
+  </button>
+  <button data-page="vitals">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/><path d="M3.5 12h4l2-3 3 6 2-3h6"/></svg>
+    Vitals
   </button>
 </nav>
 
@@ -412,6 +509,7 @@ function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.page === name));
   if (name === 'today') loadDay(viewDate);
+  if (name === 'vitals') loadVitals();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
@@ -721,6 +819,222 @@ $('prevDay').addEventListener('click', () => loadDay(addDays(viewDate, -1)));
 $('nextDay').addEventListener('click', () => { if (viewDate < isoDate()) loadDay(addDays(viewDate, 1)); });
 $('dayPicker').addEventListener('change', e => { if (e.target.value) loadDay(e.target.value); });
 
+// ===================== VITALS page =====================
+const V_FIELDS = [['systolic','Top'],['diastolic','Bottom'],['pulse','Pulse'],['weight_lb','Weight lb']];
+let vRecorder, vChunks = [], vStart, vTimerInt, vTranscript = '', vItems = [];
+const vBtn = $('vRecordBtn');
+
+function catClass(c) {
+  return { 'Normal':'c-normal', 'Elevated':'c-elevated', 'High (stage 1)':'c-stage1',
+           'High (stage 2)':'c-stage2', 'Severely high':'c-severe' }[c] || '';
+}
+function chip(c) { return c ? `<span class="chip ${catClass(c)}">${esc(c)}</span>` : ''; }
+function bp(a) { return a && a.count ? `${a.systolic}/${a.diastolic}` : '–'; }
+function isSevere(r) { return (Number(r.systolic) > 180) || (Number(r.diastolic) > 120); }
+const SEVERE_MSG = "That's a very high reading. Sit quietly for 5 minutes and measure again. " +
+  "If it's still above 180/120, contact your doctor right away. If you also have chest pain, " +
+  "shortness of breath, back pain, numbness or weakness, vision changes or trouble speaking, call 911.";
+
+vBtn.addEventListener('click', async () => {
+  if (vRecorder && vRecorder.state === 'recording') { vRecorder.stop(); return; }
+  hideError($('vError'));
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    vChunks = [];
+    const mime = pickMime();
+    vRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    vRecorder.ondataavailable = e => { if (e.data.size) vChunks.push(e.data); };
+    vRecorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(vTimerInt);
+      const type = vRecorder.mimeType || mime || 'audio/webm';
+      resetVBtn();
+      vParse({ blob: new Blob(vChunks, { type }), ext: extFor(type) });
+    };
+    vRecorder.start();
+    $('vRecordLabel').textContent = 'Tap to stop';
+    vBtn.classList.add('recording');
+    vStart = Date.now();
+    vTimerInt = setInterval(() => {
+      const s = Math.floor((Date.now() - vStart) / 1000);
+      $('vTimer').textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+    }, 250);
+  } catch (err) {
+    showError($('vError'), 'Microphone access is needed to record. You can type it instead. (' + err.message + ')');
+  }
+});
+function resetVBtn() {
+  $('vRecordLabel').textContent = 'Tap to talk';
+  vBtn.classList.remove('recording');
+  $('vTimer').textContent = '0:00';
+}
+
+async function vParse({ blob, ext }) {
+  $('vStatus').classList.add('show'); vBtn.disabled = true;
+  const fd = new FormData();
+  fd.append('audio', blob, 'vitals.' + ext);
+  try {
+    const d = await api('/api/vitals/parse', { method: 'POST', body: fd });
+    vTranscript = d.transcript || '';
+    if (!d.readings.length) {
+      showError($('vError'), `I heard "${vTranscript}" but didn't catch a reading. Try "128 over 82, pulse 61", or type it.`);
+      return;
+    }
+    openVReview(d.readings);
+  } catch (err) {
+    showError($('vError'), err.message);
+  } finally {
+    $('vStatus').classList.remove('show'); vBtn.disabled = false;
+  }
+}
+
+function blankReading() { return { systolic: '', diastolic: '', pulse: '', weight_lb: '', notes: '' }; }
+$('vTypeBtn').addEventListener('click', () => { vTranscript = ''; openVReview([blankReading()]); });
+
+function openVReview(readings) {
+  vItems = readings.map(r => Object.assign(blankReading(),
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v ?? '']))));
+  const now = new Date();
+  $('vDate').value = isoDate(now); $('vDate').max = isoDate(now);
+  $('vTime').value = localTime(now);
+  renderVReview();
+  $('vRecordCard').style.display = 'none';
+  $('vReview').classList.add('show');
+  $('vWarnSaved').classList.remove('show');
+  const first = document.querySelector('#vItems input');
+  if (first && !vTranscript) first.focus();
+}
+function renderVReview() {
+  $('vHeard').textContent = vTranscript ? `Heard: "${vTranscript}"` : '';
+  $('vItems').innerHTML = vItems.map((r, i) => `
+    <div class="vitem">
+      <div class="vitem-top"><span>Reading ${vItems.length > 1 ? i + 1 : ''}</span>
+        ${vItems.length > 1 ? `<button class="remove" data-vremove="${i}" aria-label="Remove">×</button>` : ''}</div>
+      <div class="vgrid">
+        ${V_FIELDS.map(([k, l]) => `<div class="f"><label>${l}</label><input inputmode="decimal" data-vi="${i}" data-vk="${k}" value="${esc(r[k])}"></div>`).join('')}
+      </div>
+      <input class="notes" data-vi="${i}" data-vk="notes" value="${esc(r.notes)}" placeholder="Notes (optional): left arm, after coffee…">
+    </div>`).join('');
+  updateVWarn();
+}
+function updateVWarn() {
+  const w = $('vWarnReview');
+  w.textContent = SEVERE_MSG;
+  w.classList.toggle('show', vItems.some(isSevere));
+}
+$('vItems').addEventListener('input', e => {
+  const { vi, vk } = e.target.dataset;
+  if (vi === undefined) return;
+  vItems[vi][vk] = vk === 'notes' ? e.target.value : e.target.value.replace(/[^0-9.]/g, '');
+  if (vk !== 'notes') updateVWarn();
+});
+$('vItems').addEventListener('click', e => {
+  const r = e.target.dataset.vremove;
+  if (r === undefined) return;
+  vItems.splice(Number(r), 1); renderVReview();
+});
+$('vAddBtn').addEventListener('click', () => {
+  vItems.push(blankReading()); renderVReview();
+  const ins = document.querySelectorAll('#vItems input[data-vk="systolic"]');
+  ins[ins.length - 1].focus();
+});
+function vStartOver() {
+  vItems = []; vTranscript = '';
+  $('vReview').classList.remove('show');
+  $('vRecordCard').style.display = '';
+  hideError($('vError'));
+  resetVBtn();
+}
+$('vStartOver').addEventListener('click', vStartOver);
+
+$('vSaveBtn').addEventListener('click', async () => {
+  const readings = vItems.map(r => {
+    const o = { notes: r.notes };
+    V_FIELDS.forEach(([k]) => { o[k] = r[k] === '' ? null : Number(r[k]); });
+    return o;
+  }).filter(r => V_FIELDS.some(([k]) => r[k] !== null));
+  if (!readings.length) return;
+  const btn = $('vSaveBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const d = await api('/api/vitals', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: $('vDate').value || isoDate(), time: $('vTime').value || localTime(),
+                             transcript: vTranscript, readings }),
+    });
+    toast(`Saved ${d.saved} reading${d.saved === 1 ? '' : 's'}`);
+    const severe = d.readings.some(isSevere);
+    vStartOver();
+    $('vWarnSaved').textContent = SEVERE_MSG;
+    $('vWarnSaved').classList.toggle('show', severe);
+    loadVitals();
+  } catch (err) {
+    showError($('vError'), err.message);
+    $('vRecordCard').style.display = '';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save';
+  }
+});
+
+async function loadVitals() {
+  hideError($('vListError'));
+  $('vListStatus').classList.add('show');
+  try {
+    const d = await api('/api/vitals?days=30&today=' + isoDate());
+    renderVitals(d);
+  } catch (err) {
+    showError($('vListError'), err.message);
+  } finally {
+    $('vListStatus').classList.remove('show');
+  }
+}
+function renderVitals(d) {
+  const a = d.averages;
+  $('a7').textContent = bp(a.last7);
+  $('a7sub').textContent = a.last7.count
+    ? `${a.last7.count} reading${a.last7.count === 1 ? '' : 's'}${a.last7.pulse ? ' · pulse ' + a.last7.pulse : ''}`
+    : 'No readings in the last 7 days';
+  $('a7chip').innerHTML = a.last7.count ? chip(a.last7.category) : '';
+  $('aAm').textContent = bp(a.last7_am);
+  $('aPm').textContent = bp(a.last7_pm);
+  $('a30').textContent = bp(a.last30);
+  $('aW').textContent = a.weight_latest != null ? `${a.weight_latest} lb` : '–';
+  $('aWk').textContent = a.weight_avg7 != null ? `Weight · 7-day avg ${a.weight_avg7}` : 'Latest weight';
+
+  if (!d.readings.length) {
+    $('vList').innerHTML = '<div class="empty">No readings yet. Take two readings a minute apart, morning and evening.</div>';
+    return;
+  }
+  $('vList').innerHTML = d.readings.map(r => {
+    const main = r.systolic != null ? `${r.systolic}/${r.diastolic}` : (r.weight_lb != null ? `${r.weight_lb} lb` : `Pulse ${r.pulse}`);
+    const bits = [];
+    if (r.systolic != null && r.pulse != null) bits.push(`pulse ${r.pulse}`);
+    if (r.systolic != null && r.weight_lb != null) bits.push(`${r.weight_lb} lb`);
+    if (r.notes) bits.push(esc(r.notes));
+    return `<div class="entry">
+      <div class="main">
+        <div class="name">${main} ${r.category ? chip(r.category) : ''}</div>
+        <div class="sub">${esc(prettyDate(r.date, { weekday:'short', month:'short', day:'numeric' }))}${r.time ? ' · ' + esc(prettyTime(r.time)) : ''}${bits.length ? ' · ' + bits.join(' · ') : ''}</div>
+      </div>
+      <button class="del" data-vdel="${esc(r.id)}" aria-label="Delete">×</button>
+    </div>`;
+  }).join('');
+}
+$('vList').addEventListener('click', async e => {
+  const btn = e.target.closest('.del');
+  if (!btn) return;
+  if (!btn.classList.contains('confirm')) {
+    document.querySelectorAll('#vList .del.confirm').forEach(b => { b.classList.remove('confirm'); b.textContent = '×'; });
+    btn.classList.add('confirm'); btn.textContent = 'Delete';
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await api('/api/vitals/' + encodeURIComponent(btn.dataset.vdel), { method: 'DELETE' });
+    toast('Deleted'); loadVitals();
+  } catch (err) { showError($('vListError'), err.message); btn.disabled = false; }
+});
+
 // ===================== passcode =====================
 $('passBtn').addEventListener('click', async () => {
   setPass($('passInput').value.trim());
@@ -764,6 +1078,7 @@ document.addEventListener('visibilitychange', () => {
   setLogHeader();
   refreshTodayPill();
   if ($('page-today').classList.contains('active')) loadDay(viewDate);
+  if ($('page-vitals').classList.contains('active')) loadVitals();
 });
 </script>
 </body>
